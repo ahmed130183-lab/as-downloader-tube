@@ -1,0 +1,55 @@
+name: build-apk
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: reassemble source
+        run: |
+          mkdir -p proj
+          cat src.part* > /tmp/src.tgz
+          tar xzf /tmp/src.tgz -C proj
+          ls proj
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: keystore
+        run: |
+          mkdir -p proj/keys
+          printf '%s' "$KEYSTORE_B64" | base64 -d > proj/keys/asdl-release.jks
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      - name: font
+        run: |
+          mkdir -p proj/app/src/main/assets/fonts
+          curl -sSL -o proj/app/src/main/assets/fonts/Cairo.ttf "https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf" || true
+      - name: build
+        run: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > proj/local.properties
+          curl -sSL -o /tmp/g.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q /tmp/g.zip -d /tmp/gradle
+          cd proj
+          ASDL_KEYSTORE="$GITHUB_WORKSPACE/proj/keys/asdl-release.jks" ASDL_STORE_PASS="$STORE_PASS" ASDL_KEY_ALIAS=asdl ASDL_KEY_PASS="$STORE_PASS" /tmp/gradle/gradle-8.7/bin/gradle assembleRelease --no-daemon --console=plain
+          ls -la app/build/outputs/apk/release/
+        env:
+          STORE_PASS: ${{ secrets.STORE_PASS }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.4.0
+          name: AS Downloader Tube 0.4.0
+          body: |
+            تحديث 0.4.0 — الإصلاحات اللي طلبتها:
+
+            - التحميلات بقت تنزل في مجلد التحميلات العام (Download/AS Downloader) وبتظهر في مدير الملفات على طول.
+            - مكان التخزين بقى اختياري: تختار أي مجلد من الإعدادات والصلاحية بتتحفظ بعد إعادة التشغيل.
+            - شاشة التحميلات بتعرض مسار كل ملف وبتفتحه، وباقية بعد إعادة تشغيل التطبيق.
+            - جلب الجودات أسرع: كاش + بدء تلقائي أول ما اللينك يظهر + طلب خفيف مع بديل تلقائي.
+            - فقاعة عائمة فوق التطبيقات للصق وتحميل سريع.
+            - شيلنا كارت التحميلات من الرئيسية (3 كروت).
+            - من 0.3.0: شريط الشير، فتح لينك http/https، قراءة الكليبورد وقت الفوكس، رسائل خطأ بتقول المنصة والسبب.
+          files: proj/app/build/outputs/apk/release/app-release.apk
