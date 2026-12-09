@@ -29,19 +29,19 @@ shot smoke-1-home
 dump u1
 check u1.xml "الصق رابط الفيديو هنا" home
 
-adb shell input tap 675 2240
+adb shell input tap 405 2240
 sleep 5
 shot smoke-2-downloads
 dump u2
 check u2.xml "عرض المواقع" downloads
 
-adb shell input tap 405 2240
+adb shell input tap 675 2240
 sleep 5
 shot smoke-3-tools
 dump u3
 check u3.xml "حفظ حالات واتساب" tools
 
-adb shell input tap 135 2240
+adb shell input tap 945 2240
 sleep 5
 shot smoke-4-settings
 dump u4
