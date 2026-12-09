@@ -54,36 +54,46 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             MISS=""
+            check() { if grep -q "$2" "$1"; then echo "OK $3"; else echo "MISSING $3"; MISS=1; fi; }
+            shot() { adb shell screencap -p /sdcard/$1.png && adb pull /sdcard/$1.png $1.png; }
+            dump() { adb shell uiautomator dump /sdcard/$1.xml >/dev/null 2>&1; adb pull /sdcard/$1.xml $1.xml >/dev/null 2>&1 || true; }
+
             adb install -r proj/app/build/outputs/apk/debug/app-debug.apk
             adb shell pm grant com.ahmed.asdl android.permission.POST_NOTIFICATIONS || true
             adb shell wm size
+            sleep 5
             adb logcat -c
             adb shell am start -W -n com.ahmed.asdl/.MainActivity
-            sleep 16
-            adb shell input keyevent 4 || true
-            sleep 1
-            adb shell input keyevent 4 || true
-            sleep 2
-            adb shell screencap -p /sdcard/t1.png && adb pull /sdcard/t1.png smoke-1-home.png
-            adb shell uiautomator dump /sdcard/u1.xml >/dev/null 2>&1 && adb pull /sdcard/u1.xml u1.xml || true
-            grep -q "الصق رابط الفيديو هنا" u1.xml && echo "HOME OK" || { echo "HOME MISSING"; MISS=1; }
-            adb shell input tap 675 2240 && sleep 4
-            adb shell screencap -p /sdcard/t2.png && adb pull /sdcard/t2.png smoke-2-downloads.png
-            adb shell uiautomator dump /sdcard/u2.xml >/dev/null 2>&1 && adb pull /sdcard/u2.xml u2.xml || true
-            grep -q "عرض المواقع" u2.xml && echo "DOWNLOADS OK" || { echo "DOWNLOADS MISSING"; MISS=1; }
-            adb shell input tap 405 2240 && sleep 4
-            adb shell screencap -p /sdcard/t3.png && adb pull /sdcard/t3.png smoke-3-tools.png
-            adb shell uiautomator dump /sdcard/u3.xml >/dev/null 2>&1 && adb pull /sdcard/u3.xml u3.xml || true
-            grep -q "حفظ حالات واتساب" u3.xml && echo "TOOLS OK" || { echo "TOOLS MISSING"; MISS=1; }
-            adb shell input tap 135 2240 && sleep 4
-            adb shell screencap -p /sdcard/t4.png && adb pull /sdcard/t4.png smoke-4-settings.png
-            adb shell uiautomator dump /sdcard/u4.xml >/dev/null 2>&1 && adb pull /sdcard/u4.xml u4.xml || true
-            grep -q "مكان التخزين" u4.xml && echo "SETTINGS OK" || { echo "SETTINGS MISSING"; MISS=1; }
-            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > focus.txt || true
+            sleep 12
+            if adb shell dumpsys window | grep -q "Application Not Responding"; then
+              echo "dismissing ANR dialog"
+              adb shell input tap 330 1359
+              sleep 2
+            fi
+            adb shell am start -W -n com.ahmed.asdl/.MainActivity
+            sleep 5
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > focus.txt || true
+
+            shot smoke-1-home; dump u1
+            check u1.xml "الصق رابط الفيديو هنا" "home"
+
+            adb shell input tap 675 2240; sleep 5
+            shot smoke-2-downloads; dump u2
+            check u2.xml "عرض المواقع" "downloads"
+
+            adb shell input tap 405 2240; sleep 5
+            shot smoke-3-tools; dump u3
+            check u3.xml "حفظ حالات واتساب" "tools"
+
+            adb shell input tap 135 2240; sleep 5
+            shot smoke-4-settings; dump u4
+            check u4.xml "مكان التخزين" "settings"
+
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" >> focus.txt || true
             adb logcat -d > logcat.txt
-            if grep -i "FATAL EXCEPTION" logcat.txt; then echo "CRASH FOUND"; exit 1; fi
-            if [ -n "$MISS" ]; then echo "a screen did not render"; exit 1; fi
-            echo "smoke done"
+            if grep -i "FATAL EXCEPTION" logcat.txt; then echo "CRASH FOUND"; MISS=1; fi
+            if [ -n "$MISS" ]; then echo "SMOKE FAILED"; exit 1; fi
+            echo "SMOKE PASSED"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
