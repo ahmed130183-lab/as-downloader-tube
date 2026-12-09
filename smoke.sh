@@ -93,6 +93,53 @@ visit 405 "عرض المواقع" downloads smoke-2-downloads u2
 visit 675 "حفظ حالات واتساب" tools smoke-3-tools u3
 visit 945 "مكان التخزين" settings smoke-4-settings u4
 
+# ---------- bubble switch ----------
+tap_bubble_row() {
+  dump dlg
+  coords=$(python3 - <<'PYX'
+import re, io
+s = io.open('dlg.xml', encoding='utf-8').read()
+out = ""
+for node in re.findall(r'<node[^>]*>', s):
+    if 'text="فقاعة التحميل"' in node:
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        if b:
+            out = "150 %d" % ((int(b.group(2)) + int(b.group(4))) // 2)
+            break
+print(out)
+PYX
+)
+  if [ -n "$coords" ]; then adb shell input tap $coords; fi
+}
+
+# first press with no permission: opens the phone's accessibility screen once
+tap_bubble_row
+sleep 4
+dismiss_dialogs
+dump sw1
+if grep -qi "accessibility" sw1.xml; then echo "OK switch-first-press-opens-accessibility"; else echo "MISSING switch-first-press-opens-accessibility"; MISS=1; fi
+
+# grant the service the way the phone would, then the switch must just toggle
+adb shell settings put secure enabled_accessibility_services com.ahmed.asdl/com.ahmed.asdl.ClipAccessibilityService || true
+adb shell settings put secure accessibility_enabled 1 || true
+sleep 3
+adb shell am start -n com.ahmed.asdl/.MainActivity >/dev/null 2>&1 || true
+sleep 5
+dismiss_dialogs
+adb shell input tap 945 2240
+sleep 5
+dismiss_dialogs
+dump sw2
+if grep -q "بتظهر لما تنسخ لينك فيديو" sw2.xml; then echo "OK switch-on-after-permission"; else echo "MISSING switch-on-after-permission"; MISS=1; fi
+
+# pressing it now must flip it off and stay inside the app
+tap_bubble_row
+sleep 4
+dump sw3
+if grep -qi "accessibility" sw3.xml; then echo "MISSING switch-toggles-without-settings"; MISS=1; else echo "OK switch-toggles-without-settings"; fi
+if grep -q "مقفولة" sw3.xml; then echo "OK switch-off"; else echo "MISSING switch-off"; MISS=1; fi
+shot smoke-5-switch-off
+
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" >> focus.txt || true
 adb logcat -d > logcat.txt
 
